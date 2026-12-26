@@ -118,7 +118,9 @@ function failed(){
  document.querySelector('progress').hidden=true;
  document.getElementById('retry').hidden=false;
 }
-const timeout=setTimeout(failed,15000);
+// Only time spent on screen counts: a hidden tab or locked device draws no frames.
+let waited=0;
+const timeout=setInterval(()=>{if(!document.hidden&&++waited>=30){clearInterval(timeout);failed()}},500);
 window.addEventListener('error',failed);
 document.getElementById('retry').onclick=()=>location.reload();
 </script>
@@ -1100,7 +1102,7 @@ addEventListener('pageshow',e=>{if(e.persisted&&ac)ac.resume().catch(()=>{})});
 requestAnimationFrame(ms=>{
  if(!pending)return;
  frame(ms);
- clearTimeout(timeout);
+ clearInterval(timeout);
  pending=false;
  requestAnimationFrame(frame);
  window.removeEventListener('error',failed);
