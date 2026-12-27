@@ -1,0 +1,17 @@
+Grandad's voice (voice-grandad-1.bin)
+
+This is computer-generated speech, recorded in advance with Piper
+(https://github.com/OHF-Voice/piper1-gpl) using the voice
+"en_GB-northern_english_male-medium".
+
+That voice was trained on the "Crowdsourced high-quality UK and Ireland English
+Dialect speech data set" (https://www.openslr.org/83/), copyright 2018, 2019
+Google, Inc., by Isin Demirsahin, Oddur Kjartansson, Alexander Gutkin and
+Clara Rivera, licensed under Creative Commons Attribution-ShareAlike 4.0
+International.
+
+Changes: new sentences were generated, the pitch was lowered slightly, and the
+clips were trimmed and evened out in volume.
+
+The recordings in voice-grandad-1.bin are shared under the same licence:
+https://creativecommons.org/licenses/by-sa/4.0/

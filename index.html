@@ -491,9 +491,42 @@ function say(t,o={}){
  if(VAR[t])t=line([t,...VAR[t]]);
  const now=performance.now();
  if(t===lastLine&&now-lastSpoken<1100)return;
+ hush();const u={};utterance=u;lastLine=t;lastSpoken=now;
+ const keys=t.split('|').map(voiceKey).filter(Boolean);
+ if(!ac||bankFailed||bank&&!keys.every(k=>bank.list[k])){if(bank)console.warn('No recording for',t);deviceSay(t,o);return}
+ speak(u,keys,tiny>0?1.4:big>0?.74:o.p>1?1.25:1,t,o)
+}
+/* Grandad's recorded lines live in one file: an index of [start, length], then the clips */
+const VOICE='voice-grandad-1.bin',voiceKey=t=>t.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim(),clips=new Map();
+let bank=null,bankFailed=false,voiceNodes=[],voiceOut=null,ear=null,earData=null;
+const bankReady=(async()=>{
+ let store=null,b=null;try{store=await caches.open('come-on-grandad-voice');const r=await store.match(VOICE);if(r)b=await r.arrayBuffer()}catch(e){}
+ for(let n=0;n<3&&!b;n++)try{const r=await fetch(VOICE);if(!r.ok)throw 0;const c=r.clone();b=await r.arrayBuffer();if(store)store.put(VOICE,c).then(()=>store.keys()).then(q=>q.forEach(x=>{if(!x.url.endsWith(VOICE))store.delete(x)})).catch(()=>{})}catch(e){await new Promise(r=>setTimeout(r,1500*(n+1)))}
+ try{const n=new DataView(b).getUint32(0,true);bank={b,at:4+n,list:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)))}}catch(e){bankFailed=true;try{store&&store.delete(VOICE)}catch(e){}}
+})();
+const patience=new Promise(r=>setTimeout(r,8000));
+async function clip(k){let a=clips.get(k);if(!a){const[at,len]=bank.list[k];a=await ac.decodeAudioData(bank.b.slice(bank.at+at,bank.at+at+len));if(clips.size>40)clips.delete(clips.keys().next().value);clips.set(k,a)}return a}
+function voiceDone(u){if(utterance===u){clearTimeout(speechTimer);utterance=null;voiceNodes=[];talkT=0;dip(0)}}
+async function speak(u,keys,rate,t,o){
  try{
-  hush();
-  const u=new SpeechSynthesisUtterance(t);utterance=u;lastLine=t;lastSpoken=now;
+  // On a first visit the voice may still be arriving, so give it a few seconds before using the device's own.
+  if(!bank&&!bankFailed)await Promise.race([bankReady,patience]);
+  if(utterance!==u)return;if(!bank)return deviceSay(t,o);
+  const list=await Promise.all(keys.map(clip));if(utterance!==u)return;
+  if(ac.state!='running')ac.resume().catch(()=>{});
+  if(!voiceOut){voiceOut=ac.createGain();voiceOut.gain.value=1.15;ear=ac.createAnalyser();ear.fftSize=512;earData=new Uint8Array(512);voiceOut.connect(ear);voiceOut.connect(ac.destination)}
+  let at=ac.currentTime+.02;const from=at;
+  voiceNodes=list.map(b=>{const n=ac.createBufferSource(),v=ac.createGain();n.buffer=b;n.playbackRate.value=rate;n.connect(v);v.connect(voiceOut);n.start(at);at+=b.duration/rate+.08;return{n,v}});
+  voiceNodes[voiceNodes.length-1].n.onended=()=>voiceDone(u);
+  talkT=at-from;dip(1);clearTimeout(speechTimer);speechTimer=setTimeout(()=>voiceDone(u),(at-from+1.5)*1000)
+ }catch(e){if(utterance===u)deviceSay(t,o)}
+}
+/* how loud he is this instant, so his mouth moves with the words */
+function loudness(){if(!ear||!voiceNodes.length)return-1;ear.getByteTimeDomainData(earData);let q=0;for(let i=0;i<512;i+=2){const d=(earData[i]-128)/128;q+=d*d}return Math.sqrt(q/256)}
+/* the device's own voice, only if the recordings cannot be loaded */
+function deviceSay(t,o){
+ try{
+  t=t.replace(/\|/g,' ');const u=new SpeechSynthesisUtterance(t);utterance=u;
   u.lang='en-GB';if(voice)u.voice=voice;u.pitch=o.p||(tiny>0?1.9:big>0?.3:.68);u.rate=o.r||.9;
   const duration=Math.min(10,.35+t.length*.075);
   const end=()=>{if(utterance===u){clearTimeout(speechTimer);utterance=null;talkT=0;dip(0)}};
@@ -504,7 +537,7 @@ function say(t,o={}){
   speechSynthesis.speak(u)
  }catch(e){hush()}
 }
-let talkT=0;function hush(){clearTimeout(speechTimer);if(utterance)dip(0);utterance=null;talkT=0;try{speechSynthesis.cancel()}catch(e){}}
+let talkT=0;function hush(){clearTimeout(speechTimer);if(utterance)dip(0);utterance=null;talkT=0;voiceNodes.forEach(({n,v})=>{try{n.onended=null;v.gain.setTargetAtTime(0,ac.currentTime,.015);n.stop(ac.currentTime+.08)}catch(e){}});voiceNodes=[];try{speechSynthesis.cancel()}catch(e){}}
 
 /* ---------- the room ---------- */
 const hit=(n,x,y,w,h)=>`<rect data-p="${n}" x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" opacity="0"/>`;
@@ -726,7 +759,7 @@ function drawWish(){if(!job){$('bubble').innerHTML='';return}
  job.w=w;$('bubble').innerHTML=`<g fill="#fff" stroke="#22375c" stroke-width="4"><circle cx="-54" cy="74" r="8"/><circle cx="-38" cy="56" r="13"/></g><ellipse rx="${w}" ry="58" fill="#fff" stroke="#22375c" stroke-width="5"/>${inn}`}
 const WORD={tea:'a cup of tea',chair:'a sit down',tv:'the telly',tree:'the Christmas tree',present:'the present',snow:'the snowmen',deer:'the reindeer',pants:'the drawer',duck:'my duck'};
 let lastAsk='';function askFor(n){const w=WORD[n],o=[ASK[n]];if(w&&w.startsWith('the '))o.push(`Can you take me to ${w}?`,`Let us go and find ${w}!`,`I would love to see ${w}!`);const c=o.filter(t=>t!=lastAsk);return lastAsk=pick(c.length?c:o)}
-function ask(){if(!job)return;if(job.k=='count')return say(`Can you pick ${['','one','two','three','four','five'][job.c]} apples?`);if(job.k=='step')return say(job.s);if(job.k=='find')return say('Oh no! I have lost my slipper!');if(job.k=='need')return say(job.c>1?`${['','one','two','three','four','five'][job.c]} biscuits, please!`:PLEASE[job.n]||'A biscuit, please!');say(job.k=='go'?askFor(job.n):job.k=='two'?(job.i?`Now, ${WORD[job.a[1]]}!`:`First, ${WORD[job.a[0]]}. Then, ${WORD[job.a[1]]}!`):job.k=='bisc'?`I would like ${['','one','two','three','four','five'][job.n]} biscuits, please!`:job.k=='hide'?"Let's play hide and seek!":`Can you pop the ${job.c} balloon?`)}
+function ask(){if(!job)return;if(job.k=='count')return say(`Can you pick ${['','one','two','three','four','five'][job.c]} apples?`);if(job.k=='step')return say(job.s);if(job.k=='find')return say('Oh no! I have lost my slipper!');if(job.k=='need')return say(job.c>1?`${['','one','two','three','four','five'][job.c]} biscuits, please!`:PLEASE[job.n]||'A biscuit, please!');say(job.k=='go'?askFor(job.n):job.k=='two'?(job.i?`Now, ${WORD[job.a[1]]}!`:`First, ${WORD[job.a[0]]}.|Then, ${WORD[job.a[1]]}!`):job.k=='bisc'?`I would like ${['','one','two','three','four','five'][job.n]} biscuits, please!`:job.k=='hide'?"Let's play hide and seek!":`Can you pop the ${job.c} balloon?`)}
 function win(d){warm=8;clearJob();st.wishes++;save();const h=head();later(()=>burst(()=>`<g transform="scale(1.1)"><path d="M0-8c-10-17-32 0 0 22c32-22 10-39 0-22z" fill="#e5508d"/></g>`,h.x,h.y,8,{g:-60}),300);later(reward,d);later(()=>newWish(),d+6000)}
 function popBall(c,e){idle=0;if(!job||job.k!='pop')return;const b=$('pops').querySelector(`[data-c="${c}"]`);if(!b)return;const q=[b._x||g.x,b._y||400];
  if(c==job.c){N.pop();hiss(.12,{f:1800,v:.7});b.remove();burst(()=>`<circle r="${6+R()*8}" fill="${HUES[c]}"/>`,q[0],q[1],16);found('pop');job.left--;
@@ -1249,7 +1282,7 @@ let skip=0;function frame(ms){if(!pending)requestAnimationFrame(frame);if(time-l
  fat+=(1+Math.min(5,eaten)*.055-fat)*Math.min(1,dt*7);tf(el.torso,`translate(${p.hip} 0) scale(${fat} 1)`);tf(el.head,`translate(${p.hip*.5} 0) rotate(${p.head} 0 -335)`);
  limb('armL',-62,-296,p.hl[0],p.hl[1],1);const hr=limb('armR',62,-296,p.hr[0],p.hr[1],-1);
  talkT=Math.max(0,talkT-dt);
- {const m=MOOD[p.mouth]||MOOD.calm,f=1-Math.exp(-dt*12),tk=talkT>0&&p.mouth!='full'?Math.max(0,4+3*sin(time*15)+2*sin(time*10.3)):0,ch=p.mouth=='full'?2*sin(time*15):0;
+ {const m=MOOD[p.mouth]||MOOD.calm,f=1-Math.exp(-dt*12),loud=loudness(),tk=talkT>0&&p.mouth!='full'?loud<0?Math.max(0,4+3*sin(time*15)+2*sin(time*10.3)):clamp((loud-.012)*62,0,10):0,ch=p.mouth=='full'?2*sin(time*15):0;
   mo.w+=(m[0]-(tk?3+tk*.3:0)-mo.w)*f;mo.c+=(m[1]-mo.c)*f;mo.o+=(Math.max(m[2],tk)-mo.o)*(1-Math.exp(-dt*20));
   const x0=8-mo.w,x1=8+mo.w,y=-364-mo.c*.45+ch*.3,u=y+mo.c*.8,l=u+mo.o*2+ch,o=mo.o;
   mP[0].setAttribute('d',`M${x0} ${y}Q8 ${u} ${x1} ${y}Q${8+mo.w*.55} ${l} 8 ${l}T${x0} ${y}Z`);mP[0].setAttribute('opacity',clamp(o/1.5,0,1));
