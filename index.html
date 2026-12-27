@@ -136,6 +136,10 @@ body:has(#start.show) #bar{display:none}#start{padding-top:calc(64px + env(safe-
 @media(max-height:480px){#close{width:50px;height:50px}#close svg{width:30px}}
 @media(max-height:370px){#rooms{top:62px;gap:1px}#nR{right:72px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.ver{min-width:76px;min-height:48px;padding:0 12px;border-radius:24px;background:#fff2;color:#fffc;font:600 14px/48px system-ui,sans-serif;white-space:nowrap}
+.ver.hit{background:#fff4}.ver.busy{background:#ffc62e;color:#22375c}
+#start .ver{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom))}
+#book .row{flex-wrap:nowrap}#book .ver{padding:0 8px}@media(max-width:480px){#book .row{gap:8px}#book #wipe{width:138px;padding:0 8px;white-space:nowrap}}
 </style>
 </head>
 <body>
@@ -222,8 +226,8 @@ document.getElementById('retry').onclick=()=>location.reload();
 </div>
 <div id="bar"><div id="modes"></div><div id="acts"></div><div id="tray"></div></div>
 <div id="ghost"></div>
-<div id="book" class="full"><div id="grid"></div><div id="cats"></div><div id="pages"><button id="prevPage" aria-label="Previous stickers">‹</button><span id="pageDots"></span><button id="nextPage" aria-label="More stickers">›</button></div><div class="row"><button id="close" aria-label="Close"><svg viewBox="0 0 40 40"><path d="M8 8L32 32M32 8L8 32" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg></button><button id="wipe">Empty the book</button></div></div>
-<div id="start" class="full show"><h1>Come On, Grandad!</h1><button id="go" aria-label="Play"><svg viewBox="0 0 40 40"><path d="M10 5L35 20L10 35Z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></button></div>
+<div id="book" class="full"><div id="grid"></div><div id="cats"></div><div id="pages"><button id="prevPage" aria-label="Previous stickers">‹</button><span id="pageDots"></span><button id="nextPage" aria-label="More stickers">›</button></div><div class="row"><button id="close" aria-label="Close"><svg viewBox="0 0 40 40"><path d="M8 8L32 32M32 8L8 32" stroke="#fff" stroke-width="8" stroke-linecap="round"/></svg></button><button id="wipe">Empty the book</button><button class="ver" aria-label="Version. Tap five times to load the newest version"></button></div></div>
+<div id="start" class="full show"><h1>Come On, Grandad!</h1><button id="go" aria-label="Play"><svg viewBox="0 0 40 40"><path d="M10 5L35 20L10 35Z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></button><button class="ver" aria-label="Version. Tap five times to load the newest version"></button></div>
 <script>
 requestAnimationFrame(()=>requestAnimationFrame(()=>{
 if(!pending)return;
@@ -1425,6 +1429,27 @@ function tap(b,f){let on=null;
  b.addEventListener('lostpointercapture',reset);b.addEventListener('pointerdown',e=>{if(on!==null)return;queuedExit=null;on=e.pointerId;try{b.setPointerCapture(on)}catch{}b.classList.add('hit')});
  b.addEventListener('pointerup',e=>{b.classList.remove('hit');if(on!==e.pointerId)return;on=null;const r=b.getBoundingClientRect();if(e.clientX<r.left-20||e.clientX>r.right+20||e.clientY<r.top-20||e.clientY>r.bottom+20)return;wake();f()});
  b.addEventListener('pointercancel',()=>{on=null;b.classList.remove('hit')});b.addEventListener('click',e=>{if(e.detail===0){wake();f()}})}
+
+/* Five quick taps on the version number fetch the newest game. Saved progress is not touched. */
+const VERSION='1.0.0';
+{const all=document.querySelectorAll('.ver');let n=0,last=0,busy=false,back;
+ const show=(t,on)=>all.forEach(b=>{b.textContent=t;b.classList.toggle('busy',!!on)});
+ const rest=(ms=0)=>{clearTimeout(back);back=setTimeout(()=>{n=0;show('v'+VERSION)},ms)};
+ async function newest(){
+  busy=true;clearTimeout(back);show('Checking…',1);
+  const stopper=new AbortController(),late=setTimeout(()=>stopper.abort(),30000);
+  try{
+   // Skip every stored copy, and only leave this page once a complete new one has arrived.
+   const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store',signal:stopper.signal}),t=await r.text();
+   if(!r.ok||!t.includes("const VERSION='")||!t.trimEnd().endsWith('</html>'))throw 0;
+   await fetch(location.pathname,{cache:'reload',signal:stopper.signal}).then(q=>q.arrayBuffer());
+   location.replace(location.pathname+'?fresh='+Date.now())
+  }catch(e){busy=false;show('No internet',1);rest(3000)}finally{clearTimeout(late)}
+ }
+ all.forEach(b=>tap(b,()=>{if(busy)return;const now=performance.now();n=now-last<1200?n+1:1;last=now;N.pop();if(n>=5)return newest();show(n>1?'●'.repeat(n)+'○'.repeat(5-n):'v'+VERSION);rest(1300)}));
+ rest();show('v'+VERSION);
+ if(/[?&]fresh=/.test(location.search)){try{history.replaceState(null,'',location.pathname)}catch(e){}show('v'+VERSION+' ✓ Newest',1);rest(5000)}
+}
 
 const NAMES={hand:'Hold hands',stick:'Stick',walker:'Walker',dance:'Dance',parp:'Parp',sneeze:'Sneeze',hat:'Hat',fly:'Fly'};
 const btn=n=>`<button data-n="${n}" aria-label="${NAMES[n]}">${icon(n)}<span>${NAMES[n]}</span></button>`;
