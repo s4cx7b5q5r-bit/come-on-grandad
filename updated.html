@@ -55,6 +55,15 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 #wipe{min-height:44px;padding:0 14px;border-radius:14px;background:#354c75;font-size:14px}
 @media(prefers-reduced-motion:reduce){#go{animation:none}}
 #room use{pointer-events:none}
+#rooms{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(88px + env(safe-area-inset-top));display:grid;gap:5px;z-index:2}
+#rooms button{width:46px;height:46px;border-radius:14px;background:#fff;box-shadow:0 3px 0 #0003;display:grid;place-items:center;position:relative;opacity:.86}
+#rooms button svg{width:38px;height:38px}
+#rooms button.on{box-shadow:0 0 0 4px #ffc62e;opacity:1}
+#rooms button.hit{transform:scale(.92)}
+#rooms button::after{content:'';position:absolute;left:4px;bottom:2px;height:6px;border-radius:3px;background:#d8322f;width:0}
+#rooms button[data-t="1"]::after{width:12px}#rooms button[data-t="2"]::after{width:25px}
+body.quiet #rooms,body:has(#start.show) #rooms{visibility:hidden}
+@media(max-height:480px){#rooms{top:calc(68px + env(safe-area-inset-top));gap:2px}#rooms button{width:44px;height:44px}#rooms button svg{width:35px;height:35px}}
 #tray{display:none!important}
 @media(max-width:760px){#bar #tray button{font-size:11.5px}}
 body.sit #modes,body.sit #acts{display:none}
@@ -195,7 +204,7 @@ document.getElementById('retry').onclick=()=>location.reload();
 <button id="bMoon" aria-label="Night night"></button>
 <button id="bBook" aria-label="Sticker book"></button>
 </div>
-<button id="nL"></button><button id="nR"></button><div id="wipe2"></div><div id="count3"></div>
+<div id="rooms"></div><button id="nL"></button><button id="nR"></button><div id="wipe2"></div><div id="count3"></div>
 </div>
 <div id="bar"><div id="modes"></div><div id="acts"></div><div id="tray"></div></div>
 <div id="ghost"></div>
@@ -781,7 +790,7 @@ Object.assign(WORD,{fridge:'the fridge',washup:'the washing up',toast:'some toas
 function showRoom(n){rm=n;W=n=='allotment'?2800:1600;drawHat();SOLID=RSOLID[n];for(const r in roomG)vis(roomG[r],r==n);layers.forEach(l=>l.rm&&vis(l.el,l.rm==n));bits.forEach(q=>q.el.remove());bits=[];camReady=false;lastOrder='';navs()}
 // The allotment is one long strip with its only gate on the left.
 const toRight=n=>rm=='allotment'?false:HOUSE.indexOf(n)>HOUSE.indexOf(rm);
-function navs(){const i=HOUSE.indexOf(rm),far=rm=='allotment';[['nL',far?'garden':HOUSE[i-1],0],['nR',far?null:HOUSE[i+1],1]].forEach(([id,n,q])=>{const b=$(id);b.style.display=n?'':'none';if(!n)return;b.dataset.n=n;b.setAttribute('aria-label','Go to '+ROOMNAME[n]);b.innerHTML=icon(n)+`<svg class="ar" viewBox="0 0 20 20"><path d="${q?'M6 2l9 8-9 8':'M14 2L5 10l9 8'}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`})}
+function navs(){document.querySelectorAll('#rooms button').forEach(b=>b.classList.toggle('on',b.dataset.n==rm));const i=HOUSE.indexOf(rm),far=rm=='allotment';[['nL',far?'garden':HOUSE[i-1],0],['nR',far?null:HOUSE[i+1],1]].forEach(([id,n,q])=>{const b=$(id);b.style.display=n?'':'none';if(!n)return;b.dataset.n=n;b.setAttribute('aria-label','Go to '+ROOMNAME[n]);b.innerHTML=icon(n)+`<svg class="ar" viewBox="0 0 20 20"><path d="${q?'M6 2l9 8-9 8':'M14 2L5 10l9 8'}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`})}
 let moving_=0,weather=0,wetT=0,gloom=0;
 function goRoom(n,then,quiet){if(n==rm){then&&then();return}const L=rm=='allotment'||n=='allotment'||toRight(n),w=$('wipe2');moving_=1;stop();after=null;N.creak();w.innerHTML=icon(n);w.classList.add('show');
  setTimeout(()=>{showRoom(n);Object.assign(g,{x:L?165:1435,y:W>1600?905:800,dir:L?1:-1,v:0});const q=freeSpot(g.x,g.y,BODY);g.x=q[0];g.y=q[1];g.tx=g.x;g.ty=g.y;g.d=g.dir;k0.x=clamp(g.x-g.dir*90,60,W-60);k0.y=g.y+20;w.classList.remove('show');moving_=0;if(n=='garden'){weather=(weather+1)%4;wetT=0}if(n=='allotment'){aRain=++aVisit%4==3?9:0;if(aRain)later(()=>{st.plots.forEach(P=>{if(P)P.t=P.t<.5?.5:1});save()},2500)}found('r_'+n);document.querySelector('#modes [data-n=walker]').innerHTML=icon(n=='allotment'?'barrow':'walker')+`<span>${n=='allotment'?'Barrow':'Walker'}</span>`;if(!quiet)say({garden:['Ah! Lovely sunshine!','Oh no, it is raining! Quick, splash!','Ooh! It is snowing!','Hold on to your pants, it is windy!'][weather],allotment:aRain?'Rain! The plants will love that!':pick(['Here we are! The allotment!','Smell that fresh air!','Let us see what has grown!']),kitchen:'Something smells nice!',living:'Home sweet home!',bath:'Bath time?'}[n]);if(then)later(then,350);else if(!job)later(()=>{if(!job)newWish()},1500)},380)}
@@ -1207,7 +1216,7 @@ function up(e,cancel){if(!drag||e.pointerId!=drag.id)return;const q=drag;drag=nu
  else if(q.p=='ball')popBall(q.c);
  else if(q.p&&q.p.startsWith('pot')){const i=+q.p[3];potHit[i]=1;tone([262,330,392,523][i],.7,{type:'triangle',v:.45});tone([1100,1380,1650,2200][i],.35,{v:.1});found('pots');kidJump=.4;idle=0}
  else if(q.p=='hen'){henP.c=1.4;henP.w=0;henP.tx=clamp(henP.x+(henP.x>1000?-420:420),640,1480);[0,140,280,430].forEach((t,i)=>later(()=>tone(i==3?900:520,i==3?.3:.08,{to:i==3?600:430,type:'square',lp:1800,v:.2}),t));bit(`<g transform="scale(.7)">${ic('egg')}</g>`,henP.x,henP.y-20,{life:4});found('hen');if(!act&&!g.moving&&!stn&&!hid)say(pick(['She has laid an egg!','Cluck cluck!','Come back, Henrietta!']));idle=0}
- else if(q.p&&q.p.startsWith('door')){if(!stn)travel(q.p.slice(5))}
+ else if(q.p&&q.p.startsWith('door')){if(!triple(q.p.slice(5))&&!stn)travel(q.p.slice(5))}
  else if(q.p=='food')hid||night?poke('tea'):goEat(q.f,q.w);
  else if(q.p=='slip')fetch_();
  else if(q.p=='robin')robin();
@@ -1262,7 +1271,16 @@ tap($('bSound'),()=>{st.sound=!st.sound;save();drawSound();if(master)master.gain
 tap($('bAgain'),()=>{if(moving_)return;if(stn)leave();document.body.classList.remove('quiet');timers.forEach(clearTimeout);timers=[];showRoom('living');document.querySelector('#modes [data-n=walker]').innerHTML=icon('walker')+'<span>Walker</span>';dusk=frogT=0;document.body.classList.remove('plot');mud=fridgeOn=plant=0;sprt();duckP.x=1045;duckP.v=0;banP.x=640;banP.v=0;Object.assign(ballP,{x:760,y:900,vx:0,vy:0,g:0});stop();after=null;hush();hid=null;night=0;rocket=0;seated=blan=cush=crumbs=cream=eaten=0;plate=3;carry=flying=null;ghost();tray(0);st.style=st.spex=0;looks();$('count3').classList.remove('show');$('count3').textContent='';clearJob();bits.forEach(q=>q.el.remove());bits=[];big=tiny=disco=noseBig=hairUp=baub=tvOn=0;channel=0;drawTV();st.hat=0;drawHat();setMode('hand');Object.assign(g,{x:800,y:850,tx:800,ty:850,dir:1});newWish();idle=0;N.pop();burst(conf,800,600,14)});
 function book(){const a=innerWidth>innerHeight,lo=innerHeight<480,q=$('grid').style;const wd=innerWidth>700;q.setProperty('--c',lo?16:a?13:7);q.setProperty('--r',Math.ceil(ALL.length/(lo?16:a?13:7)));q.setProperty('--o',lo?'120px':'190px');$('grid').innerHTML=ALL.map(n=>`<button data-n="${n}" class="${st.found.includes(n)?'':'no'}" aria-label="${n}">${icon(n)}</button>`).join('');
  $('grid').querySelectorAll('button').forEach(b=>tap(b,()=>{const n=b.dataset.n;if(!st.found.includes(n)){N.boing();b.animate?.([{transform:'rotate(-6deg)'},{transform:'rotate(6deg)'},{transform:'none'}],260);return}$('book').classList.remove('show');if(['hand','stick','walker'].includes(n)){setMode(n);kidJump=1}else if(seated&&n=='rocket'||seated&&n=='twirl')heave();else if(hid||night||stn)return;n.startsWith('v_')?visit('grow'):n=='pots'||n=='hen'||n=='penguin'||n=='goal'||n=='clean'?visit({pots:'fridge',hen:'patch',penguin:'fridge',goal:'kick',clean:'bathe'}[n]):n=='pop'||n=='hide'?(newWish(n),n=='hide'&&startHide()):n=='moon'?bedtime():n=='rocket'?(setMode('walker'),do_('parp')):n=='twirl'?(setMode('stick'),do_('dance')):n=='find'?newWish('find'):n=='up'?visit('chair'):['bisc','cake','sprout','tea'].includes(n)?(seated?give(n):goEat(n)):STN[n]||RO[n]?visit(n):HELP[n]?(seated?give(n):visit('chair')):walkTo[n]?visit(n):do_(n)}))}
-for(const i of['nL','nR'])tap($(i),()=>{if(hid||night)return;travel($(i).dataset.n)});navs();
+// Three quick taps on any picture of a room go straight there, even from the chair or a cooking job.
+const quick={n:'',c:0,at:0};
+function triple(n){const t=Date.now();quick.c=quick.n==n&&t-quick.at<900?quick.c+1:1;quick.n=n;quick.at=t;
+ document.querySelectorAll('#rooms button').forEach(b=>b.dataset.t=b.dataset.n==n&&quick.c<3?quick.c:0);
+ setTimeout(()=>{if(Date.now()-quick.at>=900)document.querySelectorAll('#rooms button').forEach(b=>b.dataset.t=0)},950);
+ if(quick.c<3)return false;quick.c=0;jumpTo(n);return true}
+function jumpTo(n){if(moving_||hid||night||n==rm)return;queuedExit=null;if(stn)leave();if(seated)standUp();stop();after=null;carry=flying=null;ghost();timers.forEach(clearTimeout);timers=[];clearJob();goRoom(n)}
+$('rooms').innerHTML=HOUSE.map(n=>`<button data-n="${n}" aria-label="Tap three times for ${ROOMNAME[n]}">${icon(n)}</button>`).join('');
+document.querySelectorAll('#rooms button').forEach(b=>tap(b,()=>{N.pop();triple(b.dataset.n)}));
+for(const i of['nL','nR'])tap($(i),()=>{if(hid||night)return;const n=$(i).dataset.n;if(!triple(n))travel(n)});navs();
 $('bMoon').innerHTML=icon('moon');tap($('bMoon'),bedtime);
 tap($('bBook'),()=>{wipe=0;$('wipe').textContent='Empty the book';book();$('book').classList.add('show');N.pop()});
 tap($('close'),()=>{$('book').classList.remove('show');N.pop()});
