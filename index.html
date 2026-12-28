@@ -703,7 +703,7 @@ ${arm('armR')}<g id="grip" display="none" data-p="tickle"><ellipse cx="-5" cy="-
 
 /* ---------- the little helper ---------- */
 const kr={n:'',t:0,d:1};let kvN='';const react=(n,d=1.6)=>{if(kidJump>.3)return;kr.n=n;kr.t=kr.d=d};
-const LOOKS=[['#8a5a34','#e5508d','#ffc62e'],['#e8bd62','#2f9bb8','#e5508d'],['#4a3020','#ffc62e','#d8322f'],['#c4622d','#5aa845','#fff'],['#2b211e','#d8322f','#57b4e8'],['#ff8ed0','#7b3fa0','#ffc62e']];
+const LOOKS=[['#8a5a34','#e5508d','#ffc62e'],['#8a5a34','#2f9bb8','#e5508d'],['#8a5a34','#ffc62e','#d8322f'],['#8a5a34','#5aa845','#fff'],['#8a5a34','#d8322f','#57b4e8'],['#8a5a34','#7b3fa0','#ffc62e']];
 const kL=floor('kid',801,'');
 function dress(){const[h,d,b]=LOOKS[st.look%LOOKS.length],o=(t)=>t+t.replace(/fill="[^"]*"/,'fill="url(#ov)"');const lg=x=>`<path d="M${x}-76V-10" stroke="#cfd3dc" stroke-width="19"/><path d="M${x-2}-76V-10" stroke="#fff" stroke-width="10"/>`;
 kL.el.innerHTML=`<ellipse id="ksh" rx="52" ry="14" fill="url(#blob)"/><g id="kb" data-p="kid">
@@ -1634,7 +1634,7 @@ function tap(b,f){let on=null;
  b.addEventListener('pointercancel',()=>{on=null;b.classList.remove('hit')});b.addEventListener('click',e=>{if(e.detail===0){wake();f()}})}
 
 /* Five quick taps on the version number fetch the newest game. Saved progress is not touched. */
-const VERSION='1.1.1';
+const VERSION='1.1.2';
 {const all=document.querySelectorAll('.ver');let n=0,last=0,busy=false,back;
  const show=(t,on)=>all.forEach(b=>{b.textContent=t;b.classList.toggle('busy',!!on)});
  const rest=(ms=0)=>{clearTimeout(back);back=setTimeout(()=>{n=0;show('v'+VERSION)},ms)};
