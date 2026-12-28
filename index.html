@@ -364,45 +364,74 @@ const WISHES={living:WISH_(),allotment:['grow','orch','toms','bench','scare','fr
 
 /* ---------- saved things ---------- */
 const KEY='come-on-grandad';
-let original=null,readOK=false,dirty=false,retired=false,recipes={};
+let original=null,readOK=false,dirty=false,retired=false,recipes={},synced=null;
 let st={found:[],mode:'hand',hat:0,look:0,wishes:0,sound:true,plots:Array(9).fill(null),crop:{},pile:[],pot:[]};
-try{
- const raw=localStorage.getItem(KEY);
- const data=raw===null?{}:JSON.parse(raw);
- if(!data||typeof data!=='object'||Array.isArray(data))throw Error();
- original=raw;
- if(data.recipes&&typeof data.recipes==='object')recipes=data.recipes;
- st.memory=['soup','pizza','harvest'].includes(data.memory)?data.memory:'';
- st.journey=['barrow','soup','chair','nap'].includes(data.journey)?data.journey:'';
- if(Array.isArray(data.found))st.found=[...new Set(data.found)];
- if(typeof data.sound==='boolean')st.sound=data.sound;
- if(typeof data.mode==='string')st.mode=data.mode;
+const isSave=d=>!!d&&typeof d==='object'&&!Array.isArray(d);
+function parseSave(raw){try{const d=JSON.parse(raw);return isSave(d)?d:null}catch(e){return null}}
+/* copy the usable parts of a save into q */
+function fill(q,data){
+ if(isSave(data.recipes))q.recipes=data.recipes;
+ q.memory=['soup','pizza','harvest'].includes(data.memory)?data.memory:'';
+ q.journey=['barrow','soup','chair','nap'].includes(data.journey)?data.journey:'';
+ if(Array.isArray(data.found))q.found=[...new Set(data.found)].filter(f=>ALL.includes(f));
+ if(typeof data.sound==='boolean')q.sound=data.sound;
+ if(typeof data.mode==='string')q.mode=data.mode;
  for(const [k,max] of Object.entries({hat:8,style:3,spex:3,spot:2800,look:999,wishes:Number.MAX_SAFE_INTEGER})){
-  if(Number.isSafeInteger(data[k])&&data[k]>=0&&data[k]<=max)st[k]=data[k];
+  if(Number.isSafeInteger(data[k])&&data[k]>=0&&data[k]<=max)q[k]=data[k];
  }
  // Plants keep growing while the game is closed, so a watered one is ready next time.
- if(Array.isArray(data.plots))st.plots=st.plots.map((_,i)=>{const p=data.plots[i];if(!p||!CROPS.includes(p.c))return null;const t=[0,.5,1].includes(p.t)?p.t:0;return{c:p.c,v:t,t}});
- if(Array.isArray(data.pile))st.pile=data.pile.filter(n=>n=='apple'||CROPS.includes(n)).slice(-10);
- if(Array.isArray(data.pot))st.pot=data.pot.filter(n=>n=='sock'||CROPS.includes(n)&&!['strawb','sunf'].includes(n)).slice(0,10);
- for(const c of[...CROPS,'apple']){const v=data.crop&&data.crop[c];if(Number.isSafeInteger(v)&&v>0&&v<100)st.crop[c]=v}
+ if(Array.isArray(data.plots))q.plots=Array.from({length:9},(_,i)=>{const p=data.plots[i];if(!p||!CROPS.includes(p.c))return null;const t=[0,.5,1].includes(p.t)?p.t:0;return{c:p.c,v:t,t}});
+ if(Array.isArray(data.pile))q.pile=data.pile.filter(n=>n=='apple'||CROPS.includes(n)).slice(-10);
+ if(Array.isArray(data.pot))q.pot=data.pot.filter(n=>n=='sock'||CROPS.includes(n)&&!['strawb','sunf'].includes(n)).slice(0,10);
+ for(const c of[...CROPS,'apple']){const v=data.crop&&data.crop[c];if(Number.isSafeInteger(v)&&v>0&&v<100)q.crop[c]=v}
+ return q;
+}
+const blank=()=>({found:[],mode:'hand',hat:0,look:0,wishes:0,sound:true,plots:Array(9).fill(null),crop:{},pile:[],pot:[],recipes:{},memory:'',journey:''});
+const trial=window.name==='grandad-trial';
+try{
+ const raw=localStorage.getItem(KEY);let data=raw===null?{}:parseSave(raw);
+ if(!data){
+  // An unreadable save is set aside word for word, then the last good copy is used.
+  let n=1;while(localStorage.getItem(KEY+'-damaged-'+n)!==null&&localStorage.getItem(KEY+'-damaged-'+n)!==raw&&n<4)n++;
+  localStorage.setItem(KEY+'-damaged-'+n,raw);
+  if(localStorage.getItem(KEY+'-damaged-'+n)!==raw)throw Error();
+  data=parseSave(localStorage.getItem(KEY+'-spare'))||{};dirty=true;
+ }else if(raw!==null&&!trial&&(data.found?.length||data.wishes))try{localStorage.setItem(KEY+'-spare',raw)}catch(e){}
+ original=raw;fill(st,data);
+ if(st.recipes){recipes=st.recipes;delete st.recipes}
  readOK=true;
 }catch(e){}
 st.found=(Array.isArray(st.found)?st.found:[]).filter(f=>ALL.includes(f));
 if(!['hand','stick','walker'].includes(st.mode))st.mode='hand';
 function saveStatus(){
  const b=$('saveStatus');b.hidden=readOK&&!dirty;
- b.textContent=readOK?'Progress not saved yet':'Unable to open save. Reopen before playing.';
+ b.textContent=readOK?'Progress not saved yet':'Progress cannot be saved on this device';
+}
+/* Another open copy has saved too: keep what both have gained. Only things changed here replace theirs. */
+function combine(theirs){
+ const was=synced||blank(),same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+ const lost=was.found.filter(f=>!st.found.includes(f)),won=st.found.filter(f=>!was.found.includes(f));
+ st.found=[...new Set([...theirs.found.filter(f=>!lost.includes(f)),...won])];
+ st.wishes=Math.max(0,theirs.wishes+st.wishes-was.wishes);
+ const crop={};for(const c of[...CROPS,'apple']){const v=clamp((theirs.crop[c]||0)+(st.crop[c]||0)-(was.crop[c]||0),0,99);if(v)crop[c]=v}st.crop=crop;
+ st.plots=st.plots.map((p,i)=>{const kept=q=>q&&[q.c,q.t];return stn?.n==='grow'&&stn.q.i===i||!same(kept(p),kept(was.plots[i]))?p:theirs.plots[i]});
+ for(const k of['pile','pot','memory','journey'])if(same(st[k],was[k]))st[k]=theirs[k];
+ st.recipes??={};for(const n in theirs.recipes)if(same(st.recipes[n],was.recipes?.[n]))st.recipes[n]=theirs.recipes[n];
 }
 function save(){
- if(retired)return;
+ if(retired||trial)return;
  dirty=true;
+ let joined=false;
  try{
-  if(readOK&&localStorage.getItem(KEY)===original){
+  if(readOK){
+   const raw=localStorage.getItem(KEY),theirs=raw===original||raw===null?null:parseSave(raw);
+   if(theirs){combine(fill(blank(),theirs));joined=true}
    const next=JSON.stringify(st);
-   localStorage.setItem(KEY,next);original=next;dirty=false;
+   localStorage.setItem(KEY,next);original=next;synced=JSON.parse(next);dirty=false;
   }
  }catch(e){}
- saveStatus()
+ saveStatus();
+ if(joined){st.plots.forEach((_,i)=>drawPlot(i));pileUp();count();if($('book').classList.contains('show'))book()}
 }
 function retrySave(){if(dirty&&readOK)save()}
 saveStatus();const retryId=setInterval(retrySave,15000);
@@ -545,19 +574,26 @@ function say(t,o={}){
 /* Grandad's recorded lines live in one file: an index of [start, length], then the clips */
 const VOICE='voice-grandad-1.bin',voiceKey=t=>t.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim(),clips=new Map();
 let bank=null,bankFailed=false,voiceNodes=[],voiceOut=null,ear=null,earData=null;
+let voiceHere;const voiceSoon=new Promise(r=>voiceHere=r);
+const openBank=(b,whole)=>{const n=new DataView(b).getUint32(0,true);return{b:whole?b:null,at:4+n,list:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)))}};
+/* one small piece of the voice file, for the first visit while the rest is still arriving */
+async function piece(from,to,ms){const ctrl=new AbortController(),late=setTimeout(()=>ctrl.abort(),ms);try{const r=await fetch(VOICE,{headers:{Range:`bytes=${from}-${to-1}`},cache:'no-store',signal:ctrl.signal});if(r.status!==206){ctrl.abort();throw 0}return await r.arrayBuffer()}finally{clearTimeout(late)}}
 const bankReady=(async()=>{
+ if(trial)return;
  let store=null,b=null;try{store=await caches.open('come-on-grandad-voice');const r=await store.match(VOICE);if(r)b=await r.arrayBuffer()}catch(e){}
+ if(!b)piece(0,65536,7000).then(q=>{bank??=openBank(q,false);voiceHere()}).catch(()=>{});
  for(let n=0;n<3&&!b;n++)try{const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),120000);let c;
- try{const r=await fetch(VOICE,{signal:ctrl.signal});if(!r.ok)throw 0;c=r.clone();b=await r.arrayBuffer()}finally{clearTimeout(timeout)}if(store)store.put(VOICE,c).then(()=>store.keys()).then(q=>q.forEach(x=>{if(!x.url.endsWith(VOICE))store.delete(x)})).catch(()=>{})}catch(e){await new Promise(r=>setTimeout(r,1500*(n+1)))}
- try{const n=new DataView(b).getUint32(0,true);bank={b,at:4+n,list:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)))}}catch(e){bankFailed=true;try{store&&store.delete(VOICE)}catch(e){}}
+ try{const r=await fetch(VOICE,{signal:ctrl.signal});if(!r.ok)throw 0;c=r.clone();b=await r.arrayBuffer()}finally{clearTimeout(timeout)}if(store)store.put(VOICE,c).then(()=>store.keys()).then(q=>q.forEach(x=>{if(!x.url.endsWith(VOICE))store.delete(x)})).catch(()=>{})}catch(e){voiceHere();await new Promise(r=>setTimeout(r,1500*(n+1)))}
+ try{bank=openBank(b,true)}catch(e){if(!bank)bankFailed=true;try{store&&store.delete(VOICE)}catch(e){}}
+ voiceHere();
 })();
-const patience=new Promise(r=>setTimeout(r,1500));
-async function clip(k){let a=clips.get(k);if(!a){const[at,len]=bank.list[k];a=await ac.decodeAudioData(bank.b.slice(bank.at+at,bank.at+at+len));if(clips.size>=40)clips.delete(clips.keys().next().value);clips.set(k,a)}return a}
+const patience=new Promise(r=>setTimeout(r,8000));
+async function clip(k){let a=clips.get(k);if(!a){const[at,len]=bank.list[k];a=await ac.decodeAudioData(bank.b?bank.b.slice(bank.at+at,bank.at+at+len):await piece(bank.at+at,bank.at+at+len,4000));if(clips.size>=40)clips.delete(clips.keys().next().value);clips.set(k,a)}return a}
 function voiceDone(u){if(utterance===u){clearTimeout(speechTimer);utterance=null;voiceNodes=[];talkT=0;dip(0)}}
 async function speak(u,keys,rate,t,o){
  try{
   // On a first visit the voice may still be arriving, so give it a few seconds before using the device's own.
-  if(!bank&&!bankFailed)await Promise.race([bankReady,patience]);
+  if(!bank&&!bankFailed)await Promise.race([voiceSoon,patience]);
   if(utterance!==u)return;if(!bank)return deviceSay(t,o);
   const list=await Promise.all(keys.map(clip));if(utterance!==u)return;
   if(ac.state!='running')await ac.resume();if(utterance!==u||document.hidden)return;
@@ -1467,7 +1503,7 @@ let skip=0;function frame(ms){if(retired)return;if(!pending)requestAnimationFram
   frogRide=bw?Math.max(0,frogRide-dt):0;
   const passenger=$('frogPassenger')||mk(I.frog,fx);
   passenger.id='frogPassenger';
-  tf(passenger,'translate('+(g.x+cartCentre*s-31)+' '+(g.y-(145+abs(sin(time*4))*18)*s)+')');
+  const hop=calm?0:abs(sin(time*4))*16;tf(passenger,`translate(${g.x+(cartCentre+92*turn-33)*s} ${g.y-(238-14*abs(turn)+hop)*s}) scale(${1.1*s})`);
   if(!frogRide)passenger.remove()
  }
  {const show=bw&&!hid&&!stn&&abs(turn)<.985,front=abs(turn)<.36,dip=44*(1-turn*turn);vis(bfL.el,show);bfL.y=g.y+2;if(show){vis($('tb'),0);vis($('bfs'),!front);vis($('bff'),front);const sw=`translate(${g.x+cartCentre*s} ${g.y+dip*s}) scale(${s})`;tf($('bfs'),`${sw} scale(${side*(.88+.12*abs(turn))} 1) translate(-242 0) rotate(${5+3*gait} 338 -36)`);tf($('bff'),`${sw} rotate(${turn*9})`)}}
@@ -1598,12 +1634,12 @@ function tap(b,f){let on=null;
  b.addEventListener('pointercancel',()=>{on=null;b.classList.remove('hit')});b.addEventListener('click',e=>{if(e.detail===0){wake();f()}})}
 
 /* Five quick taps on the version number fetch the newest game. Saved progress is not touched. */
-const VERSION='1.1.0';
+const VERSION='1.1.1';
 {const all=document.querySelectorAll('.ver');let n=0,last=0,busy=false,back;
  const show=(t,on)=>all.forEach(b=>{b.textContent=t;b.classList.toggle('busy',!!on)});
  const rest=(ms=0)=>{clearTimeout(back);back=setTimeout(()=>{n=0;show('v'+VERSION)},ms)};
  async function newest(){
-  retrySave();if(dirty||!readOK){show('Check save',1);rest(3000);return}
+  if(readOK)save();if(readOK&&dirty){show('Check save',1);rest(3000);return}
   busy=true;clearTimeout(back);show('Checking…',1);
   const stopper=new AbortController(),late=setTimeout(()=>stopper.abort(),30000);
   let frame;
@@ -1614,12 +1650,11 @@ const VERSION='1.1.0';
    if(!r.ok||r.redirected||!v||!t.trimEnd().endsWith('</html>')||!t.includes('id="go"'))throw Error();
    const order=v.split('.').map((a,i)=>+a-Number(VERSION.split('.')[i])).find(x=>x);
    if(!order||order<0){show(order?'Older copy':'v'+VERSION+' ✓ Newest',1);rest(3500);return}
-   // Keep the current document available until the downloaded game has drawn.
-   const host=window.top.document;
-   frame=host.createElement('iframe');frame.title='Come On, Grandad!';
+   // Check that the downloaded game starts, out of sight, before leaving this one.
+   frame=document.createElement('iframe');frame.name='grandad-trial';frame.title='Come On, Grandad!';
    frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden;z-index:2147483647';
    frame.srcdoc=t.replace('<head>','<head><base href="'+url.href+'">');
-   host.body.append(frame);
+   document.body.append(frame);
    await new Promise((ok,fail)=>{
     let tries=0;const timer=setInterval(()=>{
      const doc=frame.contentDocument;
@@ -1627,11 +1662,8 @@ const VERSION='1.1.0';
      else if(++tries>200){clearInterval(timer);fail()}
     },100)
    });
-   if(dirty||localStorage.getItem(KEY)!==original)throw Error();
-   retired=true;clearInterval(retryId);timers.forEach(clearTimeout);hush();ac?.close().catch(()=>{});
-   frame.style.visibility='visible';
-   if(window.frameElement)window.frameElement.remove();
-   else for(const e of host.body.children)if(e!==frame)e.style.display='none';
+   if(readOK){save();if(dirty)throw Error()}
+   frame.remove();retired=true;hush();window.top.location.replace(url.href+'?fresh='+Date.now());return
   }catch(e){frame?.remove();show(stopper.signal.aborted?'Timed out':frame?'Try again':'No internet',1);rest(3000)}
   finally{busy=false;clearTimeout(late)}
  }
@@ -1648,6 +1680,9 @@ const VERSION='1.1.0';
   show(n>1?'●'.repeat(n)+'○'.repeat(5-n):'v'+VERSION);rest(900)
  }));
  show('v'+VERSION);
+ if(/[?&]fresh=/.test(location.search)){try{history.replaceState(null,'',location.pathname)}catch(e){}show('v'+VERSION+' ✓ Newest',1);rest(5000)}
+ // A game opened inside an older copy's page moves out to a page of its own.
+ try{const box=window.frameElement;if(box&&!trial){const w=setInterval(()=>{if(box.style.visibility==='visible'){clearInterval(w);window.top.location.replace(new URL('?fresh='+Date.now(),document.baseURI))}},100)}}catch(e){}
 }
 
 const NAMES={hand:'Hold hands',stick:'Stick',walker:'Walker',dance:'Dance',parp:'Parp',sneeze:'Sneeze',hat:'Hat',fly:'Fly'};
@@ -1765,7 +1800,7 @@ wipeButton.addEventListener('blur',resetWipe);
 document.addEventListener('pointerdown',e=>{if(e.target!==wipeButton&&(armed||heldBy!==null))resetWipe()},true);
 tap($('go'),()=>{$('start').classList.remove('show');started=true;N.ding();kidJump=1;newWish();later(()=>{if(!act&&!g.moving&&!stn&&!moving_&&rm==='living')say('Hello! Shall we go for a walk?')},350);const openingJob=job;later(()=>{if(job===openingJob&&!act&&!stn&&!moving_)ask()},3200)});
 document.addEventListener('visibilitychange',()=>{if(retired)return;if(document.hidden){retrySave();hush();try{ac&&ac.suspend()}catch(e){}}else if(ac)wake()});
-restoreRecipes();pileUp();st.plots.forEach((_,i)=>drawPlot(i));drawSound();count();setMode(st.mode,false);drawHat();looks();size();
+restoreRecipes();synced=JSON.parse(JSON.stringify(st));if(dirty)save();pileUp();st.plots.forEach((_,i)=>drawPlot(i));drawSound();count();setMode(st.mode,false);drawHat();looks();size();
 addEventListener('pagehide',()=>{hush();ac?.suspend().catch(()=>{})});
 addEventListener('pageshow',e=>{if(e.persisted&&ac)ac.resume().catch(()=>{})});
 requestAnimationFrame(ms=>{
